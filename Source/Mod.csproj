@@ -1,16 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RwtIsRimWorldMod>true</RwtIsRimWorldMod>
-    <TargetFramework>net472</TargetFramework>
+    <RwtUseWaylith Condition="'$(Configuration)' == '1.7'">true</RwtUseWaylith>
+    <TargetFramework Condition="'$(Configuration)' != '1.7'">net472</TargetFramework>
+    <TargetFramework Condition="'$(Configuration)' == '1.7'">net10.0</TargetFramework>
+    <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>
     <AssemblyName>FactionLens</AssemblyName>
     <RootNamespace>FactionLens</RootNamespace>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <OutputPath>..\1.6\Assemblies\</OutputPath>
+    <OutputPath Condition="'$(Configuration)' == '1.7'">..\1.7\Assemblies\</OutputPath>
     <RwtUseHarmony>true</RwtUseHarmony>
     <RwtUseSpine>true</RwtUseSpine>
     <RwtUseUnityImGui>true</RwtUseUnityImGui>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)' == '1.6'">
+  <PropertyGroup Condition="'$(Configuration)' == '1.6' Or '$(Configuration)' == '1.7'">
     <DefineConstants>TRACE;RWT_HAS_ABANDONED_SETTLEMENT;RWT_HAS_DRAW_WORLD_OBJECTS;RWT_TRANSITION_PCT_METHOD;RWT_RECT_CONTRACTED_BY_HEIGHT;RWT_HAS_WORLD_OBJECT_DESTROYED;RWT_HAS_FACTION_RELATION_KIND</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == '1.5' Or '$(Configuration)' == '1.4' Or '$(Configuration)' == '1.3'">

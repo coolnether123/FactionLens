@@ -15,9 +15,11 @@ if ([string]::IsNullOrWhiteSpace($toolingRoot) -or
     throw 'Faction Lens build must run through the Cascade executor.'
 }
 
-$spineAssembly = Join-Path `
-    (Join-Path $repoRoot '..\Spine') `
-    "$Configuration\Assemblies\Spine.dll"
+$spineAssembly = $env:FACTION_LENS_SPINE_ASSEMBLY
+if ([string]::IsNullOrWhiteSpace($spineAssembly))
+{
+    $spineAssembly = Join-Path (Join-Path $repoRoot '..\Spine') "$Configuration\Assemblies\Spine.dll"
+}
 if (-not (Test-Path -LiteralPath $spineAssembly -PathType Leaf))
 {
     throw "The matching SpineLib payload must be built first: $spineAssembly"
