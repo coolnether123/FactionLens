@@ -100,11 +100,7 @@ namespace FactionLens.Settings
                 .Localized("FactionLens_Settings_Reset",
                     "FactionLens_Settings_Reset_Tip")
                 .AdvancedOnly();
-            // Pinned so the swatches stay on screen while the colour rows
-            // above them scroll; changing a colour is pointless if you have
-            // to scroll away from the preview to reach the control.
-            colors.Custom("preview.labels", DrawPreview)
-                .Pinned(SettingPin.Bottom);
+            colors.Custom("preview.labels", DrawPreview);
         }
 
         private static bool DrawPreview(
