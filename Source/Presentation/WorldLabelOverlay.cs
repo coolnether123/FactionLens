@@ -88,7 +88,6 @@ namespace FactionLens.Presentation
             if (settings == null ||
                 !settings.FeatureEnabled ||
                 currentEvent.type != EventType.MouseDown ||
-                currentEvent.button != 0 ||
 #if RWT_HAS_DRAW_WORLD_OBJECTS
                 !DebugViewSettings.drawWorldObjects ||
 #endif
@@ -97,10 +96,17 @@ namespace FactionLens.Presentation
                 return;
             }
 
+            bool settingsClick = ContextualSettingsInput.IsOpenSettingsClick(currentEvent);
+            bool selectLabel = LabelSelection.CanSelect(currentEvent.button, settingsClick);
+            if (!selectLabel && !settingsClick)
+            {
+                return;
+            }
+
             Process(
                 settings,
                 repaint: false,
-                leftClick: true,
+                leftClick: selectLabel,
                 currentEvent.mousePosition);
         }
 
@@ -687,12 +693,15 @@ namespace FactionLens.Presentation
 #else
             colorBindingRect = colorBindingRect.ContractedBy(4f);
 #endif
-            Bootstrap.FactionLensMod.ContextualSettings?.Bind(
+            if (Bootstrap.FactionLensMod.ContextualSettings?.Bind(
                 colorBindingRect,
                 ContextualSettingsTarget.Exact(
                     ColorSettingId(placedLabel.Category),
                     "colors.header"),
-                new ContextualSettingsBindingOptions(priority: 10));
+                new ContextualSettingsBindingOptions(priority: 10)) == true)
+            {
+                return true;
+            }
             if (leftClick && placedLabel.LabelRect.Contains(mousePosition))
             {
                 WorldObject worldObject = placedLabel.WorldObject;

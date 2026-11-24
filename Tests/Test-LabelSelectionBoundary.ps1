@@ -20,7 +20,7 @@ if ($patch -notmatch
 if ($overlay -notmatch
     'EventType\.MouseDown' -or
     $overlay -notmatch
-    'currentEvent\.button\s*!=\s*0')
+    '(?s)ContextualSettingsInput\.IsOpenSettingsClick\(currentEvent\).*?LabelSelection\.CanSelect\(currentEvent\.button, settingsClick\).*?leftClick: selectLabel')
 {
     $failures.Add(
         'Only left-button MouseDown may select a label.')

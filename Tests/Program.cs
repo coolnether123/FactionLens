@@ -19,6 +19,14 @@ namespace FactionLens.Tests
             Run("bucket-boundary overlap", DetectsOverlapAcrossBucketBoundaries);
             Run("dense comparisons stay local", KeepsDenseLayoutComparisonsLocal);
             Run("label bounds are exact", LabelBoundsUseExactClickTarget);
+            Run("settings gestures reserve the world label", () =>
+            {
+                foreach (int button in new[] { 0, 1, 2 })
+                {
+                    Equal(false, LabelSelection.CanSelect(button, true), "Settings gesture selected an object");
+                    Equal(button == 0, LabelSelection.CanSelect(button, false), "Ordinary label selection changed");
+                }
+            });
             return Finish();
         }
 
