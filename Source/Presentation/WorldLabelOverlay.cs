@@ -126,14 +126,8 @@ namespace FactionLens.Presentation
                     return;
                 }
 
-                foreach (PlacedLabel label in RenderedLabels)
-                {
-                    if (label.LabelRect.Contains(pointer) && IsSelectableLabel(label.WorldObject) &&
-                        BindAndHandleInput(label, selectLabel))
-                    {
-                        return;
-                    }
-                }
+                if (TryGetLabelAt(pointer, out PlacedLabel label))
+                    BindAndHandleInput(label, selectLabel && IsSelectableLabel(label.WorldObject));
             }
             catch (Exception exception)
             {
@@ -146,6 +140,17 @@ namespace FactionLens.Presentation
             if (Current.ProgramState != ProgramState.Playing) return false;
             // The vanilla hit test also covers caravan members and respects bar visibility.
             return Find.ColonistBar?.ColonistOrCorpseAt(UI.MousePositionOnUIInverted) != null;
+        }
+
+        private static bool TryGetLabelAt(Vector2 pointer, out PlacedLabel label)
+        {
+            for (int index = RenderedLabels.Count - 1; index >= 0; index--)
+            {
+                label = RenderedLabels[index];
+                if (label.LabelRect.Contains(pointer)) return true;
+            }
+            label = default(PlacedLabel);
+            return false;
         }
 
         // Keep the reference to the 1.2-only type inside the guarded call.
@@ -257,7 +262,6 @@ namespace FactionLens.Presentation
                 {
                     try
                     {
-                        BindAndHandleInput(label, false);
                         DrawConnector(label, settings);
                     }
                     catch (Exception exception)
@@ -277,6 +281,13 @@ namespace FactionLens.Presentation
                     {
                         LogSkippedObject(label.WorldObject, exception);
                     }
+                }
+
+                if (mousePosition.y < BottomOfWorldLabels && !PointerOverColonistBar() &&
+                    !(settings.ShowLegend && renderedLegend.Contains(mousePosition)) &&
+                    TryGetLabelAt(mousePosition, out PlacedLabel hoveredLabel))
+                {
+                    BindAndHandleInput(hoveredLabel, false);
                 }
 
                 if (settings.ShowLegend) DrawLegend(settings, renderedLegend);
@@ -638,17 +649,6 @@ namespace FactionLens.Presentation
                     break;
             }
 
-            if (Bootstrap.FactionLensMod.ContextualSettings?.Bind(
-                placedLabel.LabelRect,
-                ContextualSettingsTarget.Exact(
-                    objectSettingId,
-                    "objects.header"),
-                ContextualSettingsBindingOptions.HintOnly(
-                    priority: 5)) == true)
-            {
-                return true;
-            }
-
             Rect colorBindingRect = placedLabel.LabelRect;
 #if RWT_RECT_CONTRACTED_BY_HEIGHT
             colorBindingRect = colorBindingRect.ContractedBy(4f, 1f);
@@ -664,6 +664,17 @@ namespace FactionLens.Presentation
             {
                 return true;
             }
+            if (Bootstrap.FactionLensMod.ContextualSettings?.Bind(
+                placedLabel.LabelRect,
+                ContextualSettingsTarget.Exact(
+                    objectSettingId,
+                    "objects.header"),
+                ContextualSettingsBindingOptions.HintOnly(
+                    priority: 5)) == true)
+            {
+                return true;
+            }
+
             if (leftClick)
             {
                 WorldObject worldObject = placedLabel.WorldObject;
