@@ -20,7 +20,7 @@ if ($patch -notmatch
 if ($overlay -notmatch
     'EventType\.MouseDown' -or
     $overlay -notmatch
-    '(?s)IsSettingsClick\(currentEvent\).*?LabelSelection\.CanSelect\(currentEvent\.button, settingsClick\).*?BindAndHandleInput\(label, selectLabel\)')
+    '(?s)IsSettingsClick\(currentEvent\).*?LabelSelection\.CanSelect\(currentEvent\.button, settingsClick\).*?BindAndHandleInput\(label, selectLabel && IsSelectableLabel\(label\.WorldObject\)\)')
 {
     $failures.Add(
         'Only left-button MouseDown may select a label.')

@@ -142,6 +142,16 @@ namespace FactionLens.Presentation
             return Find.ColonistBar?.ColonistOrCorpseAt(UI.MousePositionOnUIInverted) != null;
         }
 
+        private static void BindHoveredLabel(Vector2 pointer, bool showLegend)
+        {
+            if (pointer.y < BottomOfWorldLabels && !PointerOverColonistBar() &&
+                !(showLegend && renderedLegend.Contains(pointer)) &&
+                TryGetLabelAt(pointer, out PlacedLabel label))
+            {
+                BindAndHandleInput(label, false);
+            }
+        }
+
         private static bool TryGetLabelAt(Vector2 pointer, out PlacedLabel label)
         {
             for (int index = RenderedLabels.Count - 1; index >= 0; index--)
@@ -283,12 +293,7 @@ namespace FactionLens.Presentation
                     }
                 }
 
-                if (mousePosition.y < BottomOfWorldLabels && !PointerOverColonistBar() &&
-                    !(settings.ShowLegend && renderedLegend.Contains(mousePosition)) &&
-                    TryGetLabelAt(mousePosition, out PlacedLabel hoveredLabel))
-                {
-                    BindAndHandleInput(hoveredLabel, false);
-                }
+                BindHoveredLabel(mousePosition, settings.ShowLegend);
 
                 if (settings.ShowLegend) DrawLegend(settings, renderedLegend);
             }
