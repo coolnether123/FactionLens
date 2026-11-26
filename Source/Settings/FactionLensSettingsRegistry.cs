@@ -123,15 +123,19 @@ namespace FactionLens.Settings
                 string categoryLabel = CategoryLabel(category);
                 Vector2 labelSize = LabelDrawer.Measure(categoryLabel, settings);
                 Rect labelRect = new Rect(
-                    cell.center.x - labelSize.x / 2f,
-                    cell.center.y - labelSize.y / 2f,
+                    (cell.width - labelSize.x) / 2f,
+                    (cell.height - labelSize.y) / 2f,
                     labelSize.x,
                     labelSize.y);
-                LabelDrawer.Draw(
-                    labelRect,
-                    categoryLabel,
-                    settings.ColorFor(category),
-                    settings);
+                GUI.BeginGroup(cell);
+                try
+                {
+                    LabelDrawer.Draw(labelRect, categoryLabel, settings.ColorFor(category), settings);
+                }
+                finally
+                {
+                    GUI.EndGroup();
+                }
             }
 
             return false;
