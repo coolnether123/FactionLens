@@ -12,7 +12,7 @@ namespace FactionLens.Bootstrap
             : base(
                 content,
                 "CoolNether123.FactionLens",
-                new SemanticVersion(1, 1, 0),
+                new SemanticVersion(1, 2, 0),
                 FactionLensSettingsRegistry.Schema.Definitions,
                 SpineCapability.HarmonyPatching |
                 SpineCapability.BoundedCaches |

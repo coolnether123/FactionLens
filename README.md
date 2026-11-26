@@ -1,7 +1,7 @@
 # Faction Lens
 
 Faction Lens adds relationship-colored names below world-map objects in
-RimWorld 1.6. Hostile, neutral, allied, player-owned, abandoned, and unknown
+RimWorld 1.6 and 1.7 (Waylith). Hostile, neutral, allied, player-owned, abandoned, and unknown
 locations each have a configurable color. The colors update immediately when
 ownership or relationships change.
 
@@ -16,7 +16,7 @@ ownership or relationships change.
 - Selectable label font size that follows RimWorld's global UI scaling.
 - An opacity slider so labels can sit lightly over the terrain.
 - A hover-only mode that shows a name only for the world object you point at.
-- A pinned colour preview that stays visible while you scroll the settings.
+- A color preview alongside the relationship swatches.
 - No game-save component and no diplomacy changes.
 
 Alt-click a label, its relationship-colored text, or the legend to open and
@@ -54,9 +54,9 @@ the solid plate covers the outline.
 
 ## Requirements
 
-- RimWorld 1.6
+- RimWorld 1.6 or 1.7 (Waylith)
 - Harmony
-- SpineLib (`CoolNether123.Spine`)
+- SpineLib 1.2.0 or newer (`CoolNether123.Spine`)
 
 ## Installation
 
