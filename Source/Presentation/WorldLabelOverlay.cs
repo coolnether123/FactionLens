@@ -776,13 +776,13 @@ namespace FactionLens.Presentation
             {
                 if (contextual.Bind(LegendRowRect(panel, index),
                     ContextualSettingsTarget.Exact(ColorSettingId(LegendCategories[index]), "colors.header"),
-                    ContextualSettingsBindingOptions.HintOnly(priority: 5))) return true;
+                    ContextualSettingsBindingOptions.HintOnly(priority: 20))) return true;
             }
 
-            // The title is a separate target so it never competes with a swatch.
-            return contextual.Bind(new Rect(panel.x, panel.y, panel.width, LegendTitleBlockHeight()),
+            // Cover the title and padding. Swatches have first claim within the panel.
+            return contextual.Bind(panel,
                 ContextualSettingsTarget.Exact("visuals.legend", "visuals.header"),
-                ContextualSettingsBindingOptions.HintOnly(priority: 5));
+                ContextualSettingsBindingOptions.HintOnly(priority: 15));
         }
 
         private static void DrawLegend(FactionLensSettings settings, Rect panel)
