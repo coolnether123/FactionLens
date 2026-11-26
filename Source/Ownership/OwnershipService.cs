@@ -29,32 +29,23 @@ namespace FactionLens.Ownership
                 return false;
             }
 
-            // Vanilla deliberately retains the former faction reference on an
-            // abandoned settlement. Its visible state is nevertheless
-            // abandoned, not a live diplomatic holding.
-#if RWT_HAS_ABANDONED_SETTLEMENT
-            if (worldObject is AbandonedSettlement)
+            if (IsAbandoned(worldObject))
             {
-                category = RelationshipClassifier.Classify(
-                    OwnershipKnowledge.Disclosed,
-                    true,
-                    false,
-                    RelationOf(worldObject.Faction),
-                    true);
+                category = RelationshipCategory.Factionless;
                 return true;
             }
-#endif
 
             Faction faction = worldObject.Faction;
+            bool isPlayer = faction != null && faction.IsPlayer;
             OwnershipKnowledge knowledge =
-                faction == null || worldObject.AppendFactionToInspectString
+                faction == null || isPlayer || worldObject.AppendFactionToInspectString
                     ? OwnershipKnowledge.Disclosed
                     : OwnershipKnowledge.Unknown;
             category = RelationshipClassifier.Classify(
                 knowledge,
                 faction != null,
-                faction != null && faction.IsPlayer,
-                RelationOf(faction));
+                isPlayer,
+                knowledge == OwnershipKnowledge.Disclosed ? RelationOf(faction) : PlayerRelation.Unknown);
             return true;
         }
 
@@ -75,12 +66,29 @@ namespace FactionLens.Ownership
                 RelationOf(faction));
         }
 
+        internal static bool IsAbandoned(WorldObject worldObject)
+        {
+#if RWT_HAS_ABANDONED_SETTLEMENT
+            if (worldObject is AbandonedSettlement) return true;
+#endif
+            switch (worldObject.def?.defName)
+            {
+                case "DestroyedSettlement":
+                case "DestroyedSpaceSettlement":
+                case "AbandonedCamp":
+                case "AbandonedLandmark":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         private static bool IsVanillaOwnershipMeaningful(
             WorldObject worldObject)
         {
-            return worldObject is Settlement ||
-                worldObject is Site ||
-                worldObject.def?.canHaveFaction == true;
+            return worldObject.def?.defName != "RoutePlannerWaypoint" &&
+                (worldObject is Settlement || worldObject is Site ||
+                    IsAbandoned(worldObject) || worldObject.def?.canHaveFaction == true);
         }
 
         private static WorldObjectKind KindOf(WorldObject worldObject)
@@ -106,7 +114,16 @@ namespace FactionLens.Ownership
             }
 
 #if RWT_HAS_FACTION_RELATION_KIND
-            switch (faction.PlayerRelationKind)
+            Faction player = Faction.OfPlayerSilentFail;
+            FactionRelation relation = player == null ? null : faction.RelationWith(player, allowNull: true);
+            if (relation == null)
+            {
+                if (player != null)
+                    Verse.Log.WarningOnce("[Faction Lens] Missing player relation for faction " + faction, 201607500 ^ faction.loadID);
+                return PlayerRelation.Unknown;
+            }
+
+            switch (relation.kind)
             {
                 case FactionRelationKind.Hostile:
                     return PlayerRelation.Hostile;
