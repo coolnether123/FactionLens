@@ -110,7 +110,7 @@ namespace FactionLens.Presentation
                 if (!selectLabel && !settingsClick) return;
 
                 Vector2 pointer = currentEvent.mousePosition;
-                if (pointer.y >= BottomOfWorldLabels) return;
+                if (pointer.y >= BottomOfWorldLabels || PointerOverColonistBar()) return;
                 if (settings.ShowLegend && renderedLegend.Contains(pointer))
                 {
                     GameFont previousFont = Text.Font;
@@ -139,6 +139,13 @@ namespace FactionLens.Presentation
             {
                 Log.ErrorOnce("[Faction Lens] Label input failed: " + exception, 201607302);
             }
+        }
+
+        private static bool PointerOverColonistBar()
+        {
+            if (Current.ProgramState != ProgramState.Playing) return false;
+            // The vanilla hit test also covers caravan members and respects bar visibility.
+            return Find.ColonistBar?.ColonistOrCorpseAt(UI.MousePositionOnUIInverted) != null;
         }
 
         // Keep the reference to the 1.2-only type inside the guarded call.
