@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using FactionLens.Domain;
 using FactionLens.Ownership;
 using FactionLens.Settings;
+using RimWorld;
 using RimWorld.Planet;
 using Spine.Caching;
 using Spine.UI.ContextualSettings;
@@ -21,6 +23,7 @@ namespace FactionLens.Presentation
                 StringComparer.Ordinal);
         private static bool hasCachedLabelFont;
         private static GameFont cachedLabelFont;
+        private static object cachedLabelLanguage;
         private static readonly RelationshipCategory[] LegendCategories =
         {
             RelationshipCategory.Player,
@@ -43,13 +46,16 @@ namespace FactionLens.Presentation
         // passes overlap, which they deliberately do.
         private static readonly HashSet<int> CommittedIds =
             new HashSet<int>();
-        // The world object whose label the pointer was over on the previous
-        // repaint, or -1. Carried across passes so a hovered name keeps its
-        // place while the player zooms out under it.
-        private static int hoveredWorldObjectId = -1;
+        private static readonly List<PlacedLabel> RenderedLabels = new List<PlacedLabel>();
+        private static WorldObjectsHolder renderedWorld;
+        private static int renderedFrame = -1;
         // Hover-only mode keeps showing the name you summoned while the pointer
         // drifts away from its icon, fading it out over this range so the map
         // does not blink every time the cursor wobbles.
+        // MainButtonsRoot.DoButtons starts at screenHeight - 35 in 1.6 and 1.7.
+        private const float MainButtonsHeight = 35f;
+        private static float BottomOfWorldLabels => Current.ProgramState == ProgramState.Playing
+            ? UI.screenHeight - MainButtonsHeight : UI.screenHeight;
         private const float HoverGraceHold = 28f;
         private const float HoverGraceRadius = 110f;
         private static int hoverOnlyTargetId = -1;
@@ -57,8 +63,6 @@ namespace FactionLens.Presentation
 
         internal static void Draw()
         {
-            ApplyPendingSelection();
-
             Event currentEvent = Event.current;
             FactionLensSettings settings =
                 Bootstrap.FactionLensMod.Settings;
@@ -73,11 +77,7 @@ namespace FactionLens.Presentation
                 return;
             }
 
-            Process(
-                settings,
-                repaint: true,
-                leftClick: false,
-                currentEvent.mousePosition);
+            Process(settings, currentEvent.mousePosition);
         }
 
         internal static void HandleInput()
@@ -96,36 +96,77 @@ namespace FactionLens.Presentation
                 return;
             }
 
-            bool settingsClick = ContextualSettingsInput.IsOpenSettingsClick(currentEvent);
-            bool selectLabel = LabelSelection.CanSelect(currentEvent.button, settingsClick);
-            if (!selectLabel && !settingsClick)
+            try
             {
-                return;
-            }
+                if (Mouse.IsInputBlockedNow || Find.WorldTargeter?.IsTargeting == true ||
+                    Find.WorldRoutePlanner?.Active == true || Find.TilePicker?.Active == true ||
+                    renderedWorld != Find.WorldObjects || Time.frameCount - renderedFrame > 1)
+                {
+                    return;
+                }
 
-            Process(
-                settings,
-                repaint: false,
-                leftClick: selectLabel,
-                currentEvent.mousePosition);
+                bool settingsClick = IsSettingsClick(currentEvent);
+                bool selectLabel = LabelSelection.CanSelect(currentEvent.button, settingsClick);
+                if (!selectLabel && !settingsClick) return;
+
+                Vector2 pointer = currentEvent.mousePosition;
+                if (pointer.y >= BottomOfWorldLabels) return;
+                if (settings.ShowLegend && renderedLegend.Contains(pointer))
+                {
+                    GameFont previousFont = Text.Font;
+                    try
+                    {
+                        Text.Font = legendFont;
+                        if (!BindLegend(renderedLegend) && selectLabel) currentEvent.Use();
+                    }
+                    finally
+                    {
+                        Text.Font = previousFont;
+                    }
+                    return;
+                }
+
+                foreach (PlacedLabel label in RenderedLabels)
+                {
+                    if (label.LabelRect.Contains(pointer) && IsSelectableLabel(label.WorldObject) &&
+                        BindAndHandleInput(label, selectLabel))
+                    {
+                        return;
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                Log.ErrorOnce("[Faction Lens] Label input failed: " + exception, 201607302);
+            }
         }
+
+        // Keep the reference to the 1.2-only type inside the guarded call.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool IsSettingsClick(Event evt) =>
+            ContextualSettingsInput.IsOpenSettingsClick(evt);
 
         private static void Process(
             FactionLensSettings settings,
-            bool repaint,
-            bool leftClick,
             Vector2 mousePosition)
         {
             GameFont previousFont = Text.Font;
             TextAnchor previousAnchor = Text.Anchor;
             Color previousColor = GUI.color;
+            bool previousWrap = Text.WordWrap;
             try
             {
+                RenderedLabels.Clear();
+                renderedWorld = Find.WorldObjects;
+                renderedFrame = Time.frameCount;
                 Text.Font = LabelDrawer.FontFor(settings);
-                if (!hasCachedLabelFont || cachedLabelFont != Text.Font)
+                Text.WordWrap = false;
+                if (!hasCachedLabelFont || cachedLabelFont != Text.Font ||
+                    !ReferenceEquals(cachedLabelLanguage, LanguageDatabase.activeLanguage))
                 {
                     LabelSizes.Reset();
                     cachedLabelFont = Text.Font;
+                    cachedLabelLanguage = LanguageDatabase.activeLanguage;
                     hasCachedLabelFont = true;
                 }
                 Text.Anchor = TextAnchor.MiddleCenter;
@@ -138,16 +179,12 @@ namespace FactionLens.Presentation
                 Candidates.Clear();
                 CommittedIds.Clear();
 
-                if (settings.ShowLegend &&
-                    Bootstrap.FactionLensMod.ContextualSettings?.Bind(
-                        LegendPanelRect(),
-                        ContextualSettingsTarget.Exact(
-                            "visuals.legend",
-                            "visuals.header"),
-                        ContextualSettingsBindingOptions.HintOnly(
-                            priority: 5)) == true)
+                renderedLegend = settings.ShowLegend ? LegendPanelRect() : default(Rect);
+                if (settings.ShowLegend)
                 {
-                    return;
+                    CollisionIndex.TryPlace(new ScreenBounds(renderedLegend.x, renderedLegend.y,
+                        renderedLegend.width, renderedLegend.height), out _);
+                    BindLegend(renderedLegend);
                 }
 
                 List<WorldObject> objects =
@@ -193,13 +230,6 @@ namespace FactionLens.Presentation
                 }
                 else
                 {
-                    // Above every other rule: whatever the pointer is resting on
-                    // keeps its place. The player has explicitly indicated which
-                    // name they care about, so culling it out from under them
-                    // while they zoom is the one case where dropping a label is
-                    // plainly wrong rather than merely unlucky.
-                    CommitHoveredCandidate();
-
                     if (settings.PrioritizePlayerLabels)
                     {
                         CommitCandidates(playerOnly: true, returning: true);
@@ -216,72 +246,33 @@ namespace FactionLens.Presentation
 
                 RememberPlacedLabels();
 
-                for (int index = 0; index < PlacedLabels.Count; index++)
+                foreach (PlacedLabel label in PlacedLabels)
                 {
-                    PlacedLabel placedLabel = PlacedLabels[index];
                     try
                     {
-                        if (BindAndHandleInput(
-                            placedLabel,
-                            leftClick,
-                            mousePosition))
-                        {
-                            return;
-                        }
+                        BindAndHandleInput(label, false);
+                        DrawConnector(label, settings);
                     }
                     catch (Exception exception)
                     {
-                        LogSkippedObject(
-                            placedLabel.WorldObject,
-                            exception);
+                        LogSkippedObject(label.WorldObject, exception);
                     }
                 }
 
-                if (repaint)
+                foreach (PlacedLabel label in PlacedLabels)
                 {
-                    for (int index = 0;
-                        index < PlacedLabels.Count;
-                        index++)
+                    try
                     {
-                        PlacedLabel placedLabel = PlacedLabels[index];
-                        try
-                        {
-                            DrawConnector(placedLabel);
-                        }
-                        catch (Exception exception)
-                        {
-                            LogSkippedObject(
-                                placedLabel.WorldObject,
-                                exception);
-                        }
+                        DrawPlacedLabel(label, settings, mousePosition);
+                        RenderedLabels.Add(label);
                     }
-
-                    hoveredWorldObjectId = -1;
-                    for (int index = 0;
-                        index < PlacedLabels.Count;
-                        index++)
+                    catch (Exception exception)
                     {
-                        PlacedLabel placedLabel = PlacedLabels[index];
-                        try
-                        {
-                            DrawPlacedLabel(
-                                placedLabel,
-                                settings,
-                                mousePosition);
-                        }
-                        catch (Exception exception)
-                        {
-                            LogSkippedObject(
-                                placedLabel.WorldObject,
-                                exception);
-                        }
+                        LogSkippedObject(label.WorldObject, exception);
                     }
                 }
 
-                if (repaint && settings.ShowLegend)
-                {
-                    DrawLegend(settings);
-                }
+                if (settings.ShowLegend) DrawLegend(settings, renderedLegend);
             }
             catch (Exception exception)
             {
@@ -298,6 +289,7 @@ namespace FactionLens.Presentation
                 CommittedIds.Clear();
                 Text.Font = previousFont;
                 Text.Anchor = previousAnchor;
+                Text.WordWrap = previousWrap;
                 GUI.color = previousColor;
             }
         }
@@ -441,44 +433,6 @@ namespace FactionLens.Presentation
         }
 
         /// <summary>
-        /// Commits the label the pointer was resting on, before any other
-        /// candidate can take its slot. No-op when nothing is hovered.
-        /// </summary>
-        private static void CommitHoveredCandidate()
-        {
-            if (hoveredWorldObjectId < 0)
-            {
-                return;
-            }
-
-            for (int index = 0; index < Candidates.Count; index++)
-            {
-                PendingLabel pending = Candidates[index];
-                WorldObject worldObject = pending.WorldObject;
-                if (worldObject == null ||
-                    worldObject.ID != hoveredWorldObjectId)
-                {
-                    continue;
-                }
-
-                try
-                {
-                    if (TryCommitLabel(pending, out PlacedLabel placedLabel))
-                    {
-                        CommittedIds.Add(worldObject.ID);
-                        PlacedLabels.Add(placedLabel);
-                    }
-                }
-                catch (Exception exception)
-                {
-                    LogSkippedObject(worldObject, exception);
-                }
-
-                return;
-            }
-        }
-
-        /// <summary>
         /// Records which labels survived this pass so the next one can give them
         /// first claim on their slot. Called before the finally block clears the
         /// placed list.
@@ -572,6 +526,7 @@ namespace FactionLens.Presentation
 
             Rect labelRect = naturalLabelRect;
             labelRect.y = placed.Y;
+            if (labelRect.yMax > BottomOfWorldLabels) return false;
             placedLabel = new PlacedLabel(
                 pending.WorldObject,
                 pending.Category,
@@ -595,6 +550,7 @@ namespace FactionLens.Presentation
                 worldObject.Destroyed ||
 #endif
                 worldObject.def == null ||
+                (!worldObject.def.expandingIcon && !OwnershipService.IsAbandoned(worldObject)) ||
                 worldObject.HiddenBehindTerrainNow())
             {
                 return false;
@@ -641,7 +597,7 @@ namespace FactionLens.Presentation
             if (labelRect.xMax < 0f ||
                 labelRect.x > UI.screenWidth ||
                 labelRect.yMax < 0f ||
-                labelRect.y > UI.screenHeight)
+                labelRect.yMax > BottomOfWorldLabels)
             {
                 return false;
             }
@@ -659,8 +615,7 @@ namespace FactionLens.Presentation
 
         private static bool BindAndHandleInput(
             PlacedLabel placedLabel,
-            bool leftClick,
-            Vector2 mousePosition)
+            bool leftClick)
         {
             string objectSettingId;
             switch (placedLabel.Kind)
@@ -702,7 +657,7 @@ namespace FactionLens.Presentation
             {
                 return true;
             }
-            if (leftClick && placedLabel.LabelRect.Contains(mousePosition))
+            if (leftClick)
             {
                 WorldObject worldObject = placedLabel.WorldObject;
                 pendingSelection = worldObject;
@@ -722,7 +677,7 @@ namespace FactionLens.Presentation
 #endif
         }
 
-        private static void DrawConnector(PlacedLabel placedLabel)
+        private static void DrawConnector(PlacedLabel placedLabel, FactionLensSettings settings)
         {
             if (Mathf.Abs(
                 placedLabel.LabelRect.y -
@@ -732,7 +687,7 @@ namespace FactionLens.Presentation
             }
 
             Color connectorColor = Color.white;
-            connectorColor.a = 0.72f *
+            connectorColor.a = 0.72f * Mathf.Clamp01(settings.LabelOpacity) *
                 Mathf.Clamp01(placedLabel.Transition * 2f);
             Widgets.DrawLine(
                 new Vector2(
@@ -753,11 +708,6 @@ namespace FactionLens.Presentation
             Color color = settings.ColorFor(placedLabel.Category);
             color.a *= Mathf.Clamp01(placedLabel.Transition * 2f);
             bool hovered = placedLabel.LabelRect.Contains(mousePosition);
-            if (hovered && placedLabel.WorldObject != null)
-            {
-                hoveredWorldObjectId = placedLabel.WorldObject.ID;
-            }
-
             LabelDrawer.Draw(
                 placedLabel.LabelRect,
                 placedLabel.Label,
@@ -777,18 +727,18 @@ namespace FactionLens.Presentation
                 201607400 ^ objectId);
         }
 
-        private static void ApplyPendingSelection()
+        private static bool IsSelectableLabel(WorldObject worldObject) =>
+            worldObject != null && worldObject.Spawned && worldObject.SelectableNow
+#if RWT_HAS_WORLD_OBJECT_DESTROYED
+                && !worldObject.Destroyed
+#endif
+            ;
+
+        internal static void ApplyPendingSelection()
         {
             WorldObject worldObject = pendingSelection;
             pendingSelection = null;
-            if (worldObject == null
-#if RWT_HAS_WORLD_OBJECT_DESTROYED
-                || worldObject.Destroyed
-#endif
-                )
-            {
-                return;
-            }
+            if (Find.WorldSelector == null || !IsSelectableLabel(worldObject)) return;
 
             Find.WorldSelector.ClearSelection();
             Find.WorldSelector.Select(
@@ -796,11 +746,43 @@ namespace FactionLens.Presentation
                 playSound: true);
         }
 
-        private static void DrawLegend(FactionLensSettings settings)
+        private static Rect renderedLegend;
+        private static GameFont legendFont;
+        private static object legendLanguage;
+        private static string legendTitle;
+        private static readonly string[] LegendLabels = new string[LegendCategories.Length];
+        private static float legendWidth;
+
+        private static Rect LegendRowRect(Rect panel, int index)
+        {
+            float height = LegendRowHeight();
+            return new Rect(panel.x + 5f, panel.y + LegendTitleBlockHeight() + index * height,
+                panel.width - 10f, height);
+        }
+
+        private static bool BindLegend(Rect panel)
+        {
+            var contextual = Bootstrap.FactionLensMod.ContextualSettings;
+            if (contextual == null) return false;
+
+            for (int index = 0; index < LegendCategories.Length; index++)
+            {
+                if (contextual.Bind(LegendRowRect(panel, index),
+                    ContextualSettingsTarget.Exact(ColorSettingId(LegendCategories[index]), "colors.header"),
+                    ContextualSettingsBindingOptions.HintOnly(priority: 5))) return true;
+            }
+
+            // The title is a separate target so it never competes with a swatch.
+            return contextual.Bind(new Rect(panel.x, panel.y, panel.width, LegendTitleBlockHeight()),
+                ContextualSettingsTarget.Exact("visuals.legend", "visuals.header"),
+                ContextualSettingsBindingOptions.HintOnly(priority: 5));
+        }
+
+        private static void DrawLegend(FactionLensSettings settings, Rect panel)
         {
             float titleHeight = LegendTitleBlockHeight();
             float rowHeight = LegendRowHeight();
-            Rect panel = LegendPanelRect();
+            GUI.color = Color.white;
             Widgets.DrawBoxSolid(
                 panel,
                 new Color(0.035f, 0.035f, 0.035f, 0.86f));
@@ -815,23 +797,12 @@ namespace FactionLens.Presentation
                     panel.y + 3f,
                     panel.width - 16f,
                     titleHeight - 3f),
-                "FactionLens_Legend_Title".Translate());
+                legendTitle);
 
             for (int index = 0; index < LegendCategories.Length; index++)
             {
                 RelationshipCategory category = LegendCategories[index];
-                float y = panel.y + titleHeight + index * rowHeight;
-                Rect row = new Rect(
-                    panel.x + 5f,
-                    y,
-                    panel.width - 10f,
-                    rowHeight);
-                Bootstrap.FactionLensMod.ContextualSettings?.Bind(
-                    row,
-                    ContextualSettingsTarget.Exact(
-                        ColorSettingId(category),
-                        "colors.header"),
-                    new ContextualSettingsBindingOptions(priority: 10));
+                float y = LegendRowRect(panel, index).y;
                 Widgets.DrawBoxSolid(
                     new Rect(
                         panel.x + 9f,
@@ -846,7 +817,7 @@ namespace FactionLens.Presentation
                         y,
                         panel.width - 34f,
                         rowHeight),
-                    FactionLensSettingsRegistry.CategoryLabel(category));
+                    LegendLabels[index]);
             }
 
             Text.Anchor = previousAnchor;
@@ -854,14 +825,13 @@ namespace FactionLens.Presentation
 
         private static Rect LegendPanelRect()
         {
-            const int categoryCount = 6;
             float titleHeight = LegendTitleBlockHeight();
             float rowHeight = LegendRowHeight();
             return new Rect(
                 12f,
                 72f,
                 LegendPanelWidth(),
-                titleHeight + categoryCount * rowHeight + 6f);
+                titleHeight + LegendCategories.Length * rowHeight + 6f);
         }
 
         private static float LegendTitleBlockHeight()
@@ -876,18 +846,22 @@ namespace FactionLens.Presentation
 
         private static float LegendPanelWidth()
         {
-            float widestLabel = Text.CalcSize(
-                "FactionLens_Legend_Title".Translate()).x;
-            for (int index = 0; index < LegendCategories.Length; index++)
+            object language = LanguageDatabase.activeLanguage;
+            if (legendTitle == null || legendFont != Text.Font || !ReferenceEquals(legendLanguage, language))
             {
-                widestLabel = Mathf.Max(
-                    widestLabel,
-                    Text.CalcSize(
-                        FactionLensSettingsRegistry.CategoryLabel(
-                            LegendCategories[index])).x);
+                legendFont = Text.Font;
+                legendLanguage = language;
+                legendTitle = "FactionLens_Legend_Title".Translate();
+                float widest = Text.CalcSize(legendTitle).x;
+                for (int index = 0; index < LegendCategories.Length; index++)
+                {
+                    LegendLabels[index] = FactionLensSettingsRegistry.CategoryLabel(LegendCategories[index]);
+                    widest = Mathf.Max(widest, Text.CalcSize(LegendLabels[index]).x);
+                }
+                legendWidth = Mathf.Max(154f, Mathf.Ceil(widest) + 36f);
             }
 
-            return Mathf.Max(154f, Mathf.Ceil(widestLabel) + 36f);
+            return legendWidth;
         }
 
         private static string ColorSettingId(

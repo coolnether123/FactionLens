@@ -13,30 +13,22 @@ namespace FactionLens.Patches
 
         internal static void Install()
         {
-            var prefix = new HarmonyMethod(
-                typeof(WorldLabelPatch),
-                nameof(BeforeExpandableWorldObjectsOnGui));
-            var postfix = new HarmonyMethod(
-                typeof(WorldLabelPatch),
-                nameof(AfterExpandableWorldObjectsOnGui));
             Installer.TryPatch(
                 "world-label overlay",
-                AccessTools.Method(
-                    typeof(ExpandableWorldObjectsUtility),
-                    nameof(ExpandableWorldObjectsUtility
-                        .ExpandableWorldObjectsOnGUI)),
-                prefix: prefix,
-                postfix: postfix);
+                AccessTools.Method(typeof(ExpandableWorldObjectsUtility),
+                    nameof(ExpandableWorldObjectsUtility.ExpandableWorldObjectsOnGUI)),
+                postfix: new HarmonyMethod(typeof(WorldLabelPatch), nameof(DrawOverlay)));
+            Installer.TryPatch(
+                "world-label input",
+                AccessTools.Method(typeof(WorldSelector), nameof(WorldSelector.WorldSelectorOnGUI)),
+                prefix: new HarmonyMethod(typeof(WorldLabelPatch), nameof(BeforeWorldSelectorOnGui)),
+                postfix: new HarmonyMethod(typeof(WorldLabelPatch), nameof(AfterWorldSelectorOnGui)));
         }
 
-        private static void BeforeExpandableWorldObjectsOnGui()
-        {
-            Presentation.WorldLabelOverlay.HandleInput();
-        }
+        private static void BeforeWorldSelectorOnGui() => Presentation.WorldLabelOverlay.HandleInput();
 
-        private static void AfterExpandableWorldObjectsOnGui()
-        {
-            Presentation.WorldLabelOverlay.Draw();
-        }
+        private static void AfterWorldSelectorOnGui() => Presentation.WorldLabelOverlay.ApplyPendingSelection();
+
+        private static void DrawOverlay() => Presentation.WorldLabelOverlay.Draw();
     }
 }

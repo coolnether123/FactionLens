@@ -10,9 +10,9 @@ $overlay = [System.IO.File]::ReadAllText(
 
 $failures = [System.Collections.Generic.List[string]]::new()
 if ($patch -notmatch
-    'prefix:\s*prefix' -or
+    'prefix:\s*new HarmonyMethod' -or
     $patch -notmatch
-    'BeforeExpandableWorldObjectsOnGui')
+    'BeforeWorldSelectorOnGui')
 {
     $failures.Add(
         'Label clicks must run before vanilla can consume MouseDown.')
@@ -20,7 +20,7 @@ if ($patch -notmatch
 if ($overlay -notmatch
     'EventType\.MouseDown' -or
     $overlay -notmatch
-    '(?s)ContextualSettingsInput\.IsOpenSettingsClick\(currentEvent\).*?LabelSelection\.CanSelect\(currentEvent\.button, settingsClick\).*?leftClick: selectLabel')
+    '(?s)IsSettingsClick\(currentEvent\).*?LabelSelection\.CanSelect\(currentEvent\.button, settingsClick\).*?BindAndHandleInput\(label, selectLabel\)')
 {
     $failures.Add(
         'Only left-button MouseDown may select a label.')
@@ -35,8 +35,8 @@ if ($overlay -notmatch
 }
 if ($overlay -notmatch
     'pendingSelection\s*=\s*worldObject' -or
-    $overlay -notmatch
-    'ApplyPendingSelection\(\);\s*\r?\n\s*\r?\n\s*Event currentEvent')
+    $patch -notmatch
+    'AfterWorldSelectorOnGui\(\) => Presentation\.WorldLabelOverlay\.ApplyPendingSelection\(\)')
 {
     $failures.Add(
         'The prefix must capture the click and the postfix must apply ' +

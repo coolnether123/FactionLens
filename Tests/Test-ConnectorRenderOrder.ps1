@@ -6,7 +6,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $overlay = [System.IO.File]::ReadAllText(
     (Join-Path $root 'Source\Presentation\WorldLabelOverlay.cs'))
 
-$connectorPass = $overlay.IndexOf('DrawConnector(placedLabel);')
+$connectorPass = $overlay.IndexOf('DrawConnector(label, settings);')
 $labelPass = $overlay.IndexOf('DrawPlacedLabel(')
 if ($connectorPass -lt 0 -or $labelPass -lt 0 -or
     $connectorPass -ge $labelPass)

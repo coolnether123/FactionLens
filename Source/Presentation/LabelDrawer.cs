@@ -111,7 +111,7 @@ namespace FactionLens.Presentation
                 // bottom, which is what made the margins look lopsided.
                 Text.Anchor = TextAnchor.MiddleCenter;
 
-                if (settings.ShowOutline)
+                if (settings.ShowOutline && !settings.ShowBackground)
                 {
                     Color outline = OutlineColor;
                     outline.a *= color.a;
