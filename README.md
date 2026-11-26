@@ -34,10 +34,9 @@ displaced labels to get the older behaviour back, where a crowded name moves
 down and a subtle white connector joins it to its icon; connectors draw behind
 nameplates so they never cross a neighbouring name.
 
-Placement order keeps the map steady. The object under the pointer keeps its
-place first, followed by your colonies and labels that were already visible.
-New labels take the remaining space, which reduces flicker while panning and
-zooming.
+Labels that were already visible keep their places when space allows. The
+player-priority option gives your colonies first claim on space. This keeps
+labels steady while panning and zooming.
 
 In hover-only mode, no names appear until you point at an icon. That object's name
 fades in, remains fully visible while the pointer rests on the name, and fades
