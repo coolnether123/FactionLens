@@ -87,13 +87,15 @@ namespace FactionLens.Ownership
             WorldObject worldObject)
         {
             return worldObject.def?.defName != "RoutePlannerWaypoint" &&
-                (worldObject is Settlement || worldObject is Site ||
+                (worldObject is Settlement || worldObject is Site || worldObject is Caravan ||
                     IsAbandoned(worldObject) || worldObject.def?.canHaveFaction == true);
         }
 
         private static WorldObjectKind KindOf(WorldObject worldObject)
         {
-            if (worldObject is Settlement)
+            string defName = worldObject.def?.defName;
+            if (worldObject is Settlement || defName == "AbandonedSettlement" ||
+                defName == "DestroyedSettlement" || defName == "DestroyedSpaceSettlement")
             {
                 return WorldObjectKind.Settlement;
             }
